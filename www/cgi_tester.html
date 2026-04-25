@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CGI Tester</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f5f5f0; color: #1a1a1a; padding: 2rem; }
+  h1 { font-size: 22px; font-weight: 500; margin-bottom: 0.25rem; }
+  .subtitle { font-size: 14px; color: #666; margin-bottom: 2rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 0.5px solid rgba(0,0,0,0.12); border-radius: 12px; padding: 1.25rem; }
+  .card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 1rem; }
+  .badge { font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 6px; }
+  .badge-danger  { background: #FCEBEB; color: #A32D2D; }
+  .badge-warning { background: #FAEEDA; color: #854F0B; }
+  .badge-info    { background: #E6F1FB; color: #185FA5; }
+  .badge-success { background: #EAF3DE; color: #3B6D11; }
+  .card h2 { font-size: 15px; font-weight: 500; }
+  .card p  { font-size: 13px; color: #666; margin-bottom: 1rem; line-height: 1.5; }
+  .field { margin-bottom: 10px; }
+  .field label { font-size: 12px; color: #888; display: block; margin-bottom: 4px; }
+  .field input, .field select {
+    width: 100%; padding: 6px 10px; font-size: 13px;
+    border: 0.5px solid rgba(0,0,0,0.2); border-radius: 6px;
+    background: #fafafa; color: #1a1a1a;
+  }
+  button.run {
+    width: 100%; padding: 8px; font-size: 13px; font-weight: 500;
+    border: 0.5px solid rgba(0,0,0,0.2); border-radius: 6px;
+    background: transparent; cursor: pointer; transition: background 0.15s; color: #1a1a1a;
+  }
+  button.run:hover { background: #f0f0ea; }
+  button.run:active { transform: scale(0.98); }
+  button.run:disabled { opacity: 0.5; cursor: not-allowed; }
+  .result { margin-top: 12px; border-radius: 8px; overflow: hidden; border: 0.5px solid rgba(0,0,0,0.12); display: none; }
+  .result.visible { display: block; }
+  .result-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 12px; font-weight: 500; }
+  .result-header.ok      { background: #EAF3DE; color: #3B6D11; }
+  .result-header.error   { background: #FCEBEB; color: #A32D2D; }
+  .result-header.timeout { background: #FAEEDA; color: #854F0B; }
+  .result-header.pending { background: #E6F1FB; color: #185FA5; }
+  .result-body { padding: 10px; font-family: monospace; font-size: 12px; background: #fafafa; color: #333; white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow-y: auto; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .dot-ok      { background: #639922; }
+  .dot-error   { background: #E24B4A; }
+  .dot-timeout { background: #BA7517; }
+  .dot-pending { background: #378ADD; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1a1a18; color: #e8e8e0; }
+    .card { background: #252523; border-color: rgba(255,255,255,0.1); }
+    .field input, .field select { background: #1e1e1c; border-color: rgba(255,255,255,0.15); color: #e8e8e0; }
+    button.run { color: #e8e8e0; border-color: rgba(255,255,255,0.15); }
+    button.run:hover { background: #2e2e2c; }
+    .result-body { background: #1e1e1c; color: #ccc; }
+  }
+</style>
+</head>
+<body>
+
+<h1>CGI Tester</h1>
+<p class="subtitle">Teste les comportements anormaux de tes scripts CGI</p>
+
+<div class="cards">
+
+  <!-- SCRIPT.PY -->
+  <div class="card">
+    <div class="card-header">
+      <span class="badge badge-success">200 OK</span>
+      <h2>script.py</h2>
+    </div>
+    <p>Vérifie qu'un script valide renvoie 200 avec les bons headers et un body.</p>
+    <div class="field">
+      <label>URL du script</label>
+      <input type="text" id="url-script" value="/cgi-bin/script.py">
+    </div>
+    <div class="field">
+      <label>Méthode</label>
+      <select id="method-script">
+        <option value="GET">GET</option>
+        <option value="POST">POST</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Body (POST uniquement)</label>
+      <input type="text" id="postbody-script" placeholder="key=value">
+    </div>
+    <button class="run" onclick="runTest('script')">Lancer le test</button>
+    <div class="result" id="result-script">
+      <div class="result-header" id="header-script"></div>
+      <div class="result-body" id="body-script"></div>
+    </div>
+  </div>
+
+  <!-- SEGFAULT -->
+  <div class="card">
+    <div class="card-header">
+      <span class="badge badge-danger">SIGSEGV</span>
+      <h2>Segfault</h2>
+    </div>
+    <p>Déréférence un pointeur null via <code>ctypes</code>. Le serveur doit renvoyer 500 sans crasher lui-même.</p>
+    <div class="field">
+      <label>URL du script</label>
+      <input type="text" id="url-segfault" value="/cgi-bin/segfault.py">
+    </div>
+    <button class="run" onclick="runTest('segfault')">Lancer le test</button>
+    <div class="result" id="result-segfault">
+      <div class="result-header" id="header-segfault"></div>
+      <div class="result-body" id="body-segfault"></div>
+    </div>
+  </div>
+
+  <!-- TIMEOUT -->
+  <div class="card">
+    <div class="card-header">
+      <span class="badge badge-warning">TIMEOUT</span>
+      <h2>Boucle infinie</h2>
+    </div>
+    <p>Boucle sans fin. Le serveur doit couper le process et renvoyer 504 avant le délai client.</p>
+    <div class="field">
+      <label>URL du script</label>
+      <input type="text" id="url-timeout" value="/cgi-bin/timeout.py">
+    </div>
+    <div class="field">
+      <label>Timeout fetch (ms)</label>
+      <input type="number" id="timeout-ms" value="5000" min="500" max="30000">
+    </div>
+    <button class="run" onclick="runTest('timeout')">Lancer le test</button>
+    <div class="result" id="result-timeout">
+      <div class="result-header" id="header-timeout"></div>
+      <div class="result-body" id="body-timeout"></div>
+    </div>
+  </div>
+
+  <!-- BAD HEADERS -->
+  <div class="card">
+    <div class="card-header">
+      <span class="badge badge-info">HTTP</span>
+      <h2>Mauvais headers</h2>
+    </div>
+    <p>Headers CGI malformés. Le parser doit rejeter et renvoyer 500.</p>
+    <div class="field">
+      <label>URL du script</label>
+      <input type="text" id="url-badheaders" value="/cgi-bin/headers.py">
+    </div>
+    <button class="run" onclick="runTest('badheaders')">Lancer le test</button>
+    <div class="result" id="result-badheaders">
+      <div class="result-header" id="header-badheaders"></div>
+      <div class="result-body" id="body-badheaders"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+var configs = {
+  script:     { urlId: 'url-script',     timeoutId: null,         methodId: 'method-script', postBodyId: 'postbody-script' },
+  segfault:   { urlId: 'url-segfault',   timeoutId: null,         methodId: null,            postBodyId: null },
+  timeout:    { urlId: 'url-timeout',    timeoutId: 'timeout-ms', methodId: null,            postBodyId: null },
+  badheaders: { urlId: 'url-badheaders', timeoutId: null,         methodId: null,            postBodyId: null }
+};
+
+async function runTest(name) {
+  var cfg    = configs[name];
+  var url    = document.getElementById(cfg.urlId).value.trim();
+  var ms     = cfg.timeoutId  ? parseInt(document.getElementById(cfg.timeoutId).value) : 8000;
+  var method = cfg.methodId   ? document.getElementById(cfg.methodId).value : 'GET';
+  var pb     = cfg.postBodyId ? document.getElementById(cfg.postBodyId).value : '';
+
+  var btn    = document.querySelector('button[onclick="runTest(\'' + name + '\')"]');
+  var result = document.getElementById('result-' + name);
+  var header = document.getElementById('header-' + name);
+  var body   = document.getElementById('body-' + name);
+
+  btn.disabled = true;
+  result.classList.add('visible');
+  header.className = 'result-header pending';
+  header.innerHTML = '<span><span class="status-dot dot-pending"></span>En cours...</span>';
+  body.textContent = 'Envoi vers ' + url;
+
+  var controller = new AbortController();
+  var tid = setTimeout(function() { controller.abort(); }, ms);
+  var t0  = Date.now();
+
+  try {
+    var opts = { method: method, signal: controller.signal };
+    if (method === 'POST' && pb) {
+      opts.headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+      opts.body    = pb;
+    }
+    var resp    = await fetch(url, opts);
+    clearTimeout(tid);
+    var elapsed = Date.now() - t0;
+    var text    = await resp.text();
+    var ok      = resp.status < 400;
+
+    header.className = 'result-header ' + (ok ? 'ok' : 'error');
+    header.innerHTML =
+      '<span><span class="status-dot ' + (ok ? 'dot-ok' : 'dot-error') + '"></span>' +
+      'HTTP ' + resp.status + ' ' + resp.statusText + '</span><span>' + elapsed + ' ms</span>';
+
+    var hs = '';
+    resp.headers.forEach(function(v, k) { hs += k + ': ' + v + '\n'; });
+    body.textContent = '--- Headers ---\n' + hs + '\n--- Corps ---\n' + (text || '(vide)');
+
+  } catch(e) {
+    clearTimeout(tid);
+    var elapsed   = Date.now() - t0;
+    var isTimeout = e.name === 'AbortError';
+    header.className = 'result-header ' + (isTimeout ? 'timeout' : 'error');
+    header.innerHTML =
+      '<span><span class="status-dot ' + (isTimeout ? 'dot-timeout' : 'dot-error') + '"></span>' +
+      (isTimeout ? 'Timeout dépassé' : 'Erreur réseau') + '</span><span>' + elapsed + ' ms</span>';
+    body.textContent = isTimeout
+      ? 'Aucune réponse après ' + ms + ' ms.\nVérifie ton timeout CGI côté serveur.'
+      : 'Erreur : ' + e.message;
+  }
+  btn.disabled = false;
+}
+</script>
+</body>
+</html>

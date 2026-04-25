@@ -1,0 +1,13 @@
+BasedOnStyle: Google
+UseTab: Always
+IndentWidth: 4
+TabWidth: 4
+AlignConsecutiveAssignments: true
+ColumnLimit: 0
+AllowShortFunctionsOnASingleLine: true
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterClass: false
+  AfterFunction: true
+  SplitEmptyFunction: true
+  AfterControlStatement: true
